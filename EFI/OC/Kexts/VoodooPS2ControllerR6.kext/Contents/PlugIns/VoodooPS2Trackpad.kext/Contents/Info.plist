@@ -81,7 +81,7 @@
 					<key>DisableLEDUpdating</key>
 					<false/>
 					<key>DivisorX</key>
-					<integer>5</integer>
+					<integer>2</integer>
 					<key>DivisorY</key>
 					<integer>5</integer>
 					<key>DoubleSmoothness</key>
@@ -125,7 +125,7 @@
 					<key>MomentumScrollTimer</key>
 					<integer>10000000</integer>
 					<key>MultiFingerHorizontalDivisor</key>
-					<integer>5</integer>
+					<integer>2</integer>
 					<key>MultiFingerVerticalDivisor</key>
 					<integer>5</integer>
 					<key>QuietTimeAfterTyping</key>
