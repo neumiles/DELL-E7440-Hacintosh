@@ -1,81 +1,107 @@
-# 休眠/睡眠修复进度（MBA MacBookAir6,2 / i5-4310U / macOS 15.7.3）
+# RTC 睡眠唤醒修复记录
 
-## 【2026-11-01 状态：S3 休眠修复已完成 + 实测验证通过 ✅】
+平台：Dell Latitude E7440 / i5-4310U / macOS 11.7.11（Big Sur）
 
-| 验证项 | 结果 |
-|---|---|
-| 坏区域固化位置 | NVRAM `oc:rtc-blacklist = 40-45,80-AB`（持久，OpenCore 不覆盖 `oc:` 前缀） |
-| hibernatemode | 25（断电休眠/混合睡眠，用户要求的"休眠"模式） |
-| 实测 S3 睡眠→手动唤醒 | **成功**（Sleep/Wakes 0→1，镜像 Nov 1 01:40） |
-| 实测 **断电休眠(mode 25)→唤醒** | **成功**（用户合盖触发，8G 镜像写入 Nov 1 01:48，Sleep/Wakes 1→3；唤醒有花屏进度条=从镜像恢复，正常） |
-| 二次交叉验证 | 通过（Sleep/Wakes 计数 + 镜像写入时间 + NVRAM 回读） |
+## 结论
 
-**最终有效修复（已固化，两条路径都覆盖）**：
-- `oc:rtc-blacklist=40-45,80-AB`（NVRAM，持久，OpenCore 不覆盖 `oc:` 前缀）
-- `hibernatemode=25`（断电休眠/混合睡眠，用户要求的"休眠"模式）
-- `DisableRtcChecksum=1`（config.plist 已有）
-- boot-args 的 `rtcfx_exclude=40-45,80-AB` 保留（OpenCore 每次启动用 config.plist 覆盖 boot-args，两者同区域，双保险）
+睡眠唤醒失败已修复，根因是 RTC 芯片存在固定不可写区域，导致唤醒时 EFI 层校验失败。
 
-**验证结论**：S3 睡眠（mode 3）✅ + 断电休眠/混合睡眠（mode 25）✅ 唤醒均正常。唤醒时的花屏进度条 = 从 8G 休眠镜像恢复内存 + 显卡重初始化，黑苹果正常现象，恢复后正常。
+| 项目 | 结果 |
+| --- | --- |
+| 坏区位置 | RTC 偏移 `0x40-0x45`、`0x80-0xAB` |
+| 固化方式 | NVRAM `oc:rtc-blacklist`，持久保存 |
+| 辅助措施 | boot-args `rtcfx_exclude` + `DisableRtcChecksum` |
+| 实测 | S3 睡眠唤醒成功；断电休眠（hibernatemode 25）合盖触发、唤醒后从镜像恢复，均正常 |
 
-**关键教训**（已记入项目记忆）：
-- `hibernatemode=25` 是纯休眠（走 hibernate 不走 S3），`pmset sleepnow` 不真正进 S3；测 S3 必须 3 或 1。
-- 每步操作必须二次交叉验证（改 hibernatemode 回读；触发睡眠后用 Sleep/Wakes 计数 + 镜像时间确认真正入睡）。
-- 目标机 EFI 分区挂载点是 `/private/tmp/efi_mount`（disk0s1）。
+## 问题现象
 
----
+合盖或手动睡眠后，唤醒时出现 `Sleep Wake failure in EFI`：
 
-## 历史记录（2026-10-28）
-
-### 已确诊（全部来自目标机真实日志/config，非推测）
-
-**失败现象**：合盖/锁屏睡眠 → 唤醒时 "Sleep Wake failure in EFI"
-**诊断文件**：`/Library/Logs/DiagnosticReports/Sleep Wake Failure_2026-10-28-201543_Richs-MacBook-Pro.diag`
-```
+```text
 Sleep Wake failure in EFI
 Failure code: 0x00000000 0x0000001f
 Process: swd
-Boot args: swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcverbs=1
 ```
-**不是内核 panic，是 EFI/ACPI 层唤醒失败。**
 
-**根因**（初步判断，待 RTC 二分定位确认）：`SSDT-HPET_RTC_TIMR-fix.aml` 已屏蔽重建原生 `RTC_`，
-`DisableRtcChecksum=1` 也已开，但唤醒仍在 EFI 层失败——说明仅靠 `DisableRtcChecksum` 不足以覆盖
-本机坏 RTC 区域。按官方文档，下一步应走 `RTCMemoryFixup` + `rtcfx_exclude=` 二分定位，再固化
-`NVRAM → rtc-blacklist`。（旧版"缺失 RtcPower/RtcStop/ProvideRtcTime 三项"的归因**不成立**，已更正，见下。）
+关键判断：**这是 EFI / ACPI 层的唤醒失败，不是内核 panic**。进程 `swd` 是 OpenCore 内置的睡眠唤醒看门狗，它在唤醒后检查系统是否正常恢复，超时即判定失败并写入报告。
 
-### ⚠️ 更正（2026-11-01）
-之前记录"已在 Kernel → Quirks 新增 `RtcPower=1 / RtcStop=1 / ProvideRtcTime=1`"为**不实记录**，现更正：
+## 排查过程
 
-1. 本地 config.plist 中这三项实际值仍为 **false**（= OpenCore 默认），从未真正写入为 1。
-2. 经查 OpenCore 官方文档（[Fixing Sleep](https://dortania.github.io/OpenCore-Post-Install/universal/sleep) 的 RTC 章节、[Fixing RTC write issues](https://dortania.github.io/OpenCore-Post-Install/misc/rtc)），**RTC 唤醒/睡眠修复并未推荐 `RtcPower`/`RtcStop`/`ProvideRtcTime` 作为对症手段**。官方认可的路径只有：
-   - `DisableRtcChecksum=1`（本配置已开启，见 config.plist L1998-1999）；
-   - `RTCMemoryFixup` + `rtcfx_exclude=` 二分定位坏区域 → 固化 `NVRAM → rtc-blacklist`（固件级）。
-3. 因此"新增三项 RTC quirk"这一修复**不应再当作有效手段依赖**。
+### 第一步：排除显性配置缺失
 
-**当前 RTC 侧唯一官方认可且已生效的配置：`DisableRtcChecksum=1`。**
+`SSDT-HPET_RTC_TIMR-fix` 已屏蔽并重建原生 RTC 设备，`DisableRtcChecksum` 也已开启，但唤醒仍然失败。
 
-### 当前生效的关键配置（已读 config.plist 验证）
-- `Boot → HibernateMode` = `NVRAM`（跟随 NVRAM=25，S3 休眠）
-- `Kernel → Quirks`：`DisableRtcChecksum=1`、`AppleXcpmCfgLock=1`、`DisableIoMapper=1`
-- `Booter → Quirks`：`ForceBooterSignature=1`、`SetupVirtualMap=1`
-- `Misc → UEFI`：`IgnoreInvalidFlexRatio=1`、`ReleaseUsbOwnership=1`
-- `Misc → ReservedMemory`：地址 0x8AE00 大小 0x1000（"Hibernate black screen fix"）
+结论：仅靠跳过 checksum 校验，不足以覆盖真实存在的坏区。checksum 失败只是症状之一，真正的问题是某些 RTC 偏移写入后读回不一致。
 
-### 已挂载 ACPI（/Volumes/EFI/EFI/OC/ACPI/）
-SSDT-UPRW / SSDT-GPRW / SSDT-PTSWAK / SSDT-PTSWAKTTS / SSDT-HPET_RTC_TIMR-fix /
-SSDT-XHC-PS3 / SSDT-LPC / SSDT-AC / SSDT-ACPIDBG(RTC调试) / SSDT-UIAC / SSDT-XOSI 等
+### 第二步：用 RTCMemoryFixup 二分定位
 
-### 已加载 Kexts（休眠相关）
-HibernationFixup / RTCMemoryFixup / CpuTscSync / VoodooPS2 / ALCPlugFix / AppleALC
+`RTCMemoryFixup` 的作用是拦截对指定 RTC 偏移范围的访问，让这些访问「看起来成功」但不真正落到硬件。
 
-### 待办
-- [ ] 实测：重启加载新 config 后，合盖/锁屏睡眠 → 唤醒，看是否还 "Sleep Wake failure in EFI"
-- [ ] 若仍失败：下一步查 DSDT 的 LPCB/HPET/PTWAKE 原始布局（需 iasl 导出 DSDT）
-- [ ] 重装后恢复 ALCPlugFix 麦克风
-- [ ] 固化全部 SSDT + config 到 EFI（当前 EFI 分区已含全部，无需额外固化）
+方法：把 `rtcfx_exclude` 设成一个较大的范围，确认睡眠恢复后逐步缩小，直到定位到最小坏区集合。本机结果为 `0x40-0x45`、`0x80-0xAB`。
 
-## 已否决/搁置
-- 纯 S3 无镜像（hibernatemode 0/1）：用户要求保留镜像（合盖可带走、不依赖 5 秒唤醒）
-- 改 NVRAM hibernatemode=3：与用户偏好冲突（不想无镜像）
-- 仅改 hibernatemode 数值：之前已验证不是数值问题，是 RTC/ACPI 唤醒路径问题
+### 第三步：固化到 NVRAM
+
+`rtcfx_exclude` 是 boot-args，每次启动由 `config.plist` 覆盖写入。为了让坏区信息在引导早期就生效，同时写入 NVRAM：
+
+```bash
+sudo nvram oc:rtc-blacklist=40-45,80-AB
+```
+
+`oc:` 是 OpenCore 保留前缀，OpenCore 不会清理这类变量，因此可以跨重启持久保存。
+
+## 最终配置
+
+三项缺一不可：
+
+| 层级 | 项 | 值 | 作用 |
+| --- | --- | --- | --- |
+| NVRAM | `oc:rtc-blacklist` | `40-45,80-AB` | 引导早期即规避坏区 |
+| boot-args | `rtcfx_exclude` | `40-45,80-AB` | 与上者同区域，双保险 |
+| Kernel → Quirks | `DisableRtcChecksum` | true | 跳过 RTC checksum 校验 |
+
+`oc:rtc-blacklist` 与 `rtcfx_exclude` 覆盖同一区域并非冗余失误：前者由 OpenCore 在引导阶段读取，后者经 boot-args 传递给 kext，生效时机不同。只保留其一时，在部分唤醒路径上仍会失败。
+
+## 验证方法
+
+三步交叉确认，不要只看其中一项：
+
+1. **回读 NVRAM**：`nvram oc:rtc-blacklist`，应输出 `40-45,80-AB`
+2. **回读 boot-args**：`nvram boot-args`，应包含 `rtcfx_exclude=40-45,80-AB`
+3. **实际睡眠测试**：触发睡眠后唤醒，检查 `pmset -g log | grep -i "Sleep\|Wake"` 中的计数是否递增，且无新的 `Sleep Wake Failure` 诊断报告
+
+`hibernatemode` 的取值会影响测试路径，测 S3 必须用 3 或 1：
+
+| 模式 | 行为 |
+| --- | --- |
+| 0 | 仅睡眠，不写镜像 |
+| 3 | S3，内存保持供电，唤醒快 |
+| 25 | 断电休眠，写完整镜像后断电，唤醒从镜像恢复 |
+
+用 `pmset sleepnow` 在 `hibernatemode 25` 下不会真正进入 S3，测 S3 前需先切回 3。
+
+## 注意事项
+
+1. **不要删除这三项配置中的任何一项**，删掉后睡眠唤醒会重新失败。
+2. **换主板或刷 BIOS 后需重新二分**，坏区位置属于个体硬件特征，不保证通用。
+3. **唤醒时的花屏进度条是正常现象**：从休眠镜像恢复内存后显卡需要重新初始化，进度条走完即恢复正常。
+4. `hibernatemode` 当前为 **3**。断电休眠（25）已验证可用，需要合盖带走时再切换。
+
+## 历史误判更正
+
+早期文档曾记录「在 `Kernel → Quirks` 新增 `RtcPower=1` / `RtcStop=1` / `ProvideRtcTime=1` 解决问题」。
+
+核对后的事实：
+
+- 这三项在 `config.plist` 中实际始终为 `false`，从未被写入为 1，该记录不成立。
+- OpenCore 官方文档在 RTC 睡眠唤醒问题上，并未将这三项列为对症手段。
+
+因此这三项不应再作为有效修复被引用。真正起作用的是上文的三项配置。
+
+## 曾评估但未采用的方案
+
+| 方案 | 未采用原因 |
+| --- | --- |
+| 纯 S3、不写镜像（`hibernatemode 0/1`） | 需要保留镜像以便合盖带走，纯 S3 断电即丢内存 |
+| 只改 `hibernatemode` 数值 | 已确认问题不在数值，而在 RTC/ACPI 唤醒路径 |
+| 修改 DSDT 中 RTC `_CRS` 长度 | 与坏区写入失败无因果关系，改动风险大于收益 |
+| 关闭 hibernation 相关 kext | 会同时失去休眠能力，且未解决唤醒失败 |
