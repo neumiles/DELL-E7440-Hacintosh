@@ -197,7 +197,7 @@ swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcver
 1. **AirDrop / Handoff / 隔空播放**：当前不可用。网卡是 Intel AX200，硬件本身具备条件，但 Big Sur 下使用的 AirportItlwm 2.0.0 不提供 AWDL，无线投送无法工作。社区已有带 AWDL 的实验分支，均要求 macOS 15 及以上，本项目不采用。
 2. **RTC 坏区**：本机 RTC 存在固定不可写区域（`0x40-0x45`、`0x80-0xAB`），已通过 NVRAM 黑名单与 boot-args 双重规避。请勿删除 `oc:rtc-blacklist`、`rtcfx_exclude`、`DisableRtcChecksum` 中任何一项，否则睡眠唤醒会失败。
 3. **Recovery 画面异常**：系统卷完整性受损时进入 Recovery 会出现灰白或花屏，属系统卷问题，需重装或恢复快照。
-4. **引导器版本**：`OpenCore.efi` 随仓库更新，运行时未暴露版本号字符串。需要核对版本时，请以 EFI 内文件的构建信息为准，不要依赖本文档中的历史记录。
+4. **引导器版本**：当前 EFI 使用 OpenCore 1.0.8 官方发行包，核心组件与官方二进制逐字节一致。升级时请整包替换 `OpenCore.efi` 与 `Drivers/` 下的相关组件，不要只替换其中一部分，否则会出现 config 键不被识别的情况。
 
 ## 文档
 
