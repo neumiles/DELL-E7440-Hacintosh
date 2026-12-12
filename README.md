@@ -1,77 +1,80 @@
-# E7440 黑苹果 EFI 项目
+# Dell Latitude E7440 · OpenCore Hackintosh
 
-DELL Latitude E7440 的 OpenCore 引导配置 + 系统侧配套组件，目标系统 **macOS 11.7.10 Big Sur**。
+Dell Latitude E7440 上运行 macOS Big Sur 的 OpenCore 配置仓库，包含 EFI 引导文件、内核扩展与调优记录。
 
-> 本项目用 git 管理，防止 EFI 配置再次丢失。所有变更走「分支 + 提交」流程，详见 [开发计划](docs/开发计划.md)。
+仓库的主要用途是**版本化管理 EFI**。黑苹果的排错高度依赖「哪一版还能启动」，没有版本回溯，一次失败的改动就可能丢掉可用配置。
 
-## 项目状态
+> **适用性说明**：EFI 与机型的 BIOS 版本、硬件批次强相关。本配置只在下方列出的硬件组合上验证过，其他机器请勿直接套用。
 
-| 项目 | 状态 |
-|------|------|
-| 引导器 | OpenCore 0.9.1（`OpenCore.efi` 598016 字节） |
-| 目标系统 | macOS 11.7.10 Big Sur（系统盘为 USB 外接） |
+## 硬件配置
+
+| 项目 | 规格 |
+| --- | --- |
+| 机型 | Dell Latitude E7440 |
+| CPU | Intel Core i5-4310U（Haswell-ULT，2 核 4 线程） |
+| 内存 | 16 GB |
+| 核显 | Intel HD Graphics 4400（device-id `0x0412`，ig-platform-id `0x0A260006`，动态显存上限 2048 MB） |
+| 屏幕 | 1920 × 1080 |
+| 存储 | 256 GB SSD（macOS）+ 256 GB SSD（Windows，独立磁盘双系统） |
+| 无线 | Intel Wi-Fi 6 AX200 |
+| 有线 | Intel I218-LM |
+| 蓝牙 | Intel AX200 集成（USB `8087:0029`，蓝牙 5.1） |
+| 声卡 | Realtek ALC292（vendor `0x10EC0292`），layout-id 12 |
+| 触控板 | ALPS |
 | SMBIOS | MacBookAir6,2 |
-| 引导 | ✅ 正常进入系统 |
-| WiFi / 蓝牙 | ✅ AirportItlwm_BS + IntelBluetooth 三件套 |
-| 音频输出 | ✅ AppleALC，layout-id 12（ALC292） |
-| 麦克风增益 | ✅ ALCPlugFix 压制增益（见「系统侧部署」） |
-| 睡眠 | ✅ S3 睡眠 + hibernatemode 25 断电休眠均正常（rtc-blacklist 修复） |
-| Recovery | ⚠️ 只能看到灰白背景（系统卷 SSV 已损坏，非 EFI 问题） |
 
-## 硬件
+## 当前状态
 
-- 机型：DELL Latitude E7440
-- 平台：Haswell-ULT（4 代酷睿）
-- 核显：Intel HD 4400/4600（device-id `0x0412`，ig-platform-id `0x0A260006`）
-- 网卡：Intel 无线（AirportItlwm_BS 2.0.0）+ I218-LM 有线（IntelMausi）
-- 声卡：Realtek ALC3226（实际 ALC292，vendor `0x10EC0292`）
-- 键盘触摸板：VoodooPS2Controller R6
-- 电池：SMCBatteryManager
+目标系统：**macOS 11.7.11（Big Sur）**
+
+| 功能 | 状态 | 说明 |
+| --- | --- | --- |
+| 引导 | ✅ | OpenCore，EFI 见 `EFI/` |
+| 显卡 | ✅ | HD 4400 硬件加速，1920 × 1080 |
+| 音频输出 | ✅ | AppleALC，layout-id 12 |
+| 内置麦克风 | ✅ | 自定义 AppleALC，输入增益已下调，详见下文 |
+| 无线 | ✅ | AirportItlwm_BS 2.0.0，802.11 a/b/g/n/ac |
+| 蓝牙 | ✅ | IntelBluetoothFirmware + Injector + BTPatcher |
+| 有线网络 | ✅ | IntelMausi |
+| 键盘 / 触控板 | ✅ | VoodooPS2Controller 2.3.7 |
+| 电池 | ✅ | SMCBatteryManager |
+| S3 睡眠 / 唤醒 | ✅ | RTC 坏区已固化黑名单 |
+| 合盖睡眠 | ✅ | 2026-11 实测合盖进入睡眠并唤醒成功 |
+| AirDrop / Handoff | ❌ | 网卡不支持，见「已知限制」 |
+| Recovery | ⚠️ | 系统卷完整性异常时画面异常，与 EFI 无关 |
 
 ## 目录结构
 
-```
+```text
 .
-├── README.md              # 项目说明 + 安装部署（本文件）
+├── README.md
 ├── .gitignore
-├── EFI/                   # OpenCore EFI 引导（烧录到 EFI 分区的内容）
-│   ├── BOOT/              # BOOTx64.efi
+├── EFI/
+│   ├── BOOT/                  # BOOTx64.efi
 │   └── OC/
-│       ├── config.plist   # OpenCore 主配置
+│       ├── config.plist       # OpenCore 主配置
 │       ├── OpenCore.efi
-│       ├── ACPI/          # SSDT 补丁（12 个启用）
-│       ├── Drivers/       # OpenCanopy / OpenHfsPlus / OpenRuntime / ResetNvramEntry
-│       ├── Kexts/         # 内核扩展（22 项启用）
-│       ├── Tools/         # CleanNvram 等
-│       └── Resources/     # 图形界面主题
+│       ├── ACPI/              # 13 个 SSDT
+│       ├── Drivers/           # OpenCanopy / OpenHfsPlus / OpenRuntime / ResetNvramEntry
+│       ├── Kexts/             # 19 个独立 kext + VoodooPS2 的 4 个 PlugIns
+│       ├── Tools/             # CleanNvram 等
+│       └── Resources/         # 图形界面主题
 ├── tools/
-│   └── ALCPlugFix/        # 系统侧组件：麦克风增益压制
-│       ├── ALCPlugFix            # 二进制（Swift，直接对接 ALCUserClientProvider）
-│       ├── alc-verb             # 读/写 codec verb 的调试工具
-│       ├── config.plist         # 要发送的 verb 列表
-│       ├── com.black-dragon74.ALCPlugFix.plist  # LaunchAgent
-│       └── install.sh           # 一键安装
+│   └── ALCPlugFix/            # 历史方案存档，已不再使用
 └── docs/
     ├── 开发计划.md
     ├── 开发进度.md
-    └── E7440-休眠问题复盘报告.html
+    └── RTC休眠修复-rtc-blacklist.md
 ```
 
-## 安装部署
-
-部署分两部分，**互不依赖，但缺一不可**：
-
-| 部分 | 位置 | 重装系统后 |
-|------|------|-----------|
-| EFI（引导 + kext + boot-args） | 磁盘 EFI 分区 | 保留（除非抹盘） |
-| ALCPlugFix（麦克风增益） | 系统卷 `/usr/local` + `/Library/LaunchAgents` | **丢失，需重新安装** |
+## 部署
 
 ### 一、EFI 部署
 
-1. 挂载目标盘的 EFI 分区（E7440 上通常为 `disk0s1`，卷名 `OC`/`EFI`）：
+1. 挂载目标盘 EFI 分区（E7440 上通常为 `disk0s1`，卷名 `OC`）：
 
 ```bash
-sudo diskutil mount disk0s1          # 挂载到 /Volumes/OC
+sudo diskutil mount disk0s1
 ```
 
 2. 从仓库同步（源目录末尾的 `/` 不能省）：
@@ -84,95 +87,124 @@ rsync -a --delete --exclude 'Microsoft' --exclude '.Spotlight-V100' --exclude '.
 3. 校验后卸载：
 
 ```bash
-md5 EFI/OC/config.plist /Volumes/OC/EFI/OC/config.plist
+shasum -a 256 EFI/OC/config.plist /Volumes/OC/EFI/OC/config.plist
 sudo diskutil unmount /Volumes/OC
 ```
 
-> OpenCore 会在 EFI 分区根目录写 `opencore-YYYY-MM-DD-*.txt` 日志（`Misc > Debug > Target` 开启时）。这些文件不在 `EFI/` 目录内，rsync 不会清理它们。
+boot-args 已固化在 `config.plist` 的 `NVRAM → Add → 7C436110-AB2A-4BBB-A880-FE41995C9F82 → boot-args`，无需在系统里另行设置。
 
-**boot-args 已固化在 `EFI/OC/config.plist`**，无需在系统里改：
+### 二、麦克风（不再需要系统侧安装）
 
-```
-swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcverbs=1
-```
+早期版本用 ALCPlugFix 在用户态发送 HDA verb 压制输入增益，需要往系统卷安装二进制与 LaunchAgent，重装系统后即失效。现已改为在 AppleALC 层直接修改默认增益，**只需部署 EFI**。
 
-其中 `alcverbs=1` 是 ALCPlugFix 能连上 codec 的**必要条件**，不要删。
+验证方式：用任意 HDA verb 工具读取节点 `0x12` 的输入增益（verb `0xB60` / `0xB50`），应返回 `0x01`。
 
-### 二、系统侧部署（ALCPlugFix）
+### 三、重装系统后的检查清单
 
-**为什么需要**：本机麦克风节点（0x12）的输入放大器默认是最大档，导致很小的声音就爆表。社区的 CodecCommander 在 Big Sur 之后无法使用（保留 `IOAudioFamily` 依赖会加载失败，删掉依赖会在进桌面时 panic），因此改用 ALCPlugFix：登录时发送两条 HDA verb 把增益降到 1 档，唤醒时重发。
+1. EFI：未抹盘则无需操作；抹盘后按「一、EFI 部署」重新写入
+2. 确认 `config.plist` 的 boot-args 包含 `alcverbs=1`
+3. 确认 `NVRAM` 中 `oc:rtc-blacklist` 为 `40-45,80-AB`
+4. 若音频无声：先确认 `layout-id` 为 12、AppleALC 已加载
+5. 若睡眠唤醒失败：确认 `RTCMemoryFixup` 已加载且 `rtcfx_exclude` 未被删除
 
-**安装**：
+## 关键配置
 
-```bash
-cd tools/ALCPlugFix
-sudo sh install.sh
-```
+### boot-args
 
-脚本做的事：
-
-| 动作 | 目标 |
-|------|------|
-| 拷贝二进制/配置/调试工具 | `/usr/local/ALCPlugFix/` |
-| 拷贝 LaunchAgent | `/Library/LaunchAgents/com.black-dragon74.ALCPlugFix.plist` |
-| 统一权限 | `root:wheel`，二进制 755、plist 644 |
-| 立即生效 | `launchctl bootout` + `bootstrap`（当前登录会话） |
-
-**验证**（两条都应输出 `0x00000001`）：
-
-```bash
-/usr/local/ALCPlugFix/alc-verb -q 0x12 0xb60 0    # 左声道输入增益
-/usr/local/ALCPlugFix/alc-verb -q 0x12 0xb50 0    # 右声道输入增益
+```text
+swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcverbs=1 igfxfcmsfbs=0
 ```
 
-进程确认：
+| 参数 | 作用 |
+| --- | --- |
+| `swd_panic=1` / `keepsyms=1` | 睡眠唤醒失败时保留现场与符号，便于定位 |
+| `alcdelay=1000` / `alctcsel=2` | AppleALC 初始化延时与 codec 选择 |
+| `rtcfx_exclude=40-45,80-AB` | RTCMemoryFixup 排除 RTC 固定坏区 |
+| `alcverbs=1` | AppleALC 加载后立即应用 verb，自定义输入增益依赖此项 |
+| `igfxfcmsfbs=0` | framebuffer 相关修正 |
 
-```bash
-launchctl list | grep ALCPlugFix
-```
+### ACPI（13 个）
 
-**调整增益档位**：编辑 `/usr/local/ALCPlugFix/config.plist` 里两条命令的 `Param`（0 = 最小，1 = 当前值，2/3 更大），然后重启 agent：
+| 文件 | 用途 |
+| --- | --- |
+| SSDT-XHC-PS3 | XHCI 电源管理（PS3 睡眠态） |
+| SSDT-EC-LAPTOP | 嵌入式控制器，保证笔记本 EC 正常枚举 |
+| SSDT-XOSI | OS 判断重命名，让 DSDT 走 Windows 分支 |
+| SSDT-HPET_RTC_TIMR-fix | HPET / RTC / TIMR 资源冲突修复 |
+| SSDT-LPC | LPC 设备补全 |
+| SSDT-PLUG | CPU 电源管理（XCPM） |
+| SSDT-PNLF | 背光控制 |
+| SSDT-PNOT | 亮度变更通知 |
+| SSDT-SMBUS | SMBus 设备，供温度与内存信息读取 |
+| SSDT-ALS0 | 环境光传感器占位，避免亮度服务异常 |
+| SSDT-GPRW | 唤醒事件重命名（GPRW → XPRW），修复即时唤醒 |
+| SSDT-ALCfix | 音频 codec 相关补丁 |
+| SSDT-ACPIDBG | RTC 调试辅助 |
 
-```bash
-launchctl kickstart -k gui/$(id -u) /Library/LaunchAgents/com.black-dragon74.ALCPlugFix.plist
-```
+### Kexts（19 个独立 + 4 个 PlugIns）
 
-### 三、重装系统后的恢复清单
+| Kext | 版本 | 用途 |
+| --- | --- | --- |
+| Lilu | 1.6.8 | 内核补丁框架 |
+| VirtualSMC | 1.3.3 | SMC 模拟 |
+| SMCBatteryManager | 1.3.3 | 电池状态 |
+| SMCProcessor | 1.3.3 | CPU 温度与频率 |
+| SMCSuperIO | 1.3.3 | 风扇与传感器 |
+| WhateverGreen | 1.6.7 | 显卡补丁 |
+| AppleALC | 1.9.9（本地修改构建） | 音频，详见下文 |
+| AirportItlwm_BS | 2.0.0 | Intel 无线（Big Sur 分支） |
+| IntelBluetoothFirmware | 2.2.0 | Intel 蓝牙固件 |
+| IntelBluetoothInjector | 2.2.0 | 蓝牙注入 |
+| IntelBTPatcher | 2.2.0 | 蓝牙补丁 |
+| IntelMausi | 1.0.8 | 有线网卡 |
+| VoodooPS2Controller | 2.3.7 | 键盘与触控板（含 VoodooInput / Keyboard / Mouse / Trackpad 四个 PlugIn） |
+| BrightnessKeys | 1.0.2 | 亮度快捷键 |
+| CpuTscSync | 1.0.5 | TSC 同步 |
+| CodecCommander | 2.7.1 | codec 电源状态维护 |
+| RTCMemoryFixup | 1.0.7 | RTC 坏区规避 |
+| HibernationFixup | 1.5.4 | 休眠兼容 |
+| USBPorts_E7440 | 1.0 | USB 端口映射 |
+| SystemProfilerMemoryFixup | 1.0.0 | 内存信息显示修正 |
 
-1. EFI：若未抹盘则无需操作；抹盘后按「一、EFI 部署」重新烧录
-2. 确认 `EFI/OC/config.plist` 的 boot-args 含 `alcverbs=1`
-3. 安装 ALCPlugFix：`cd tools/ALCPlugFix && sudo sh install.sh`
-4. **用该用户登录一次**（LaunchAgent 随登录加载，不登录不会运行）
-5. 按上面的验证命令确认读回 `0x00000001`
-6. 若音频完全无声：先查 `layout-id` 是否为 12、AppleALC 是否加载
+`EFI/OC/Kexts/` 下另存有若干未启用的历史副本（不同 macOS 版本的 AirportItlwm、USBInjectAll、VerbStub、VoodooPS2 的 R6 与 ALPS 变体等），以及一处官方 AppleALC 1.6.6 回滚备份，均未列入 `config.plist` 的 `Kernel → Add`。
 
-**常见坑**
+### Quirks
 
-- LaunchAgent 权限必须是 `root:wheel` + 644。用 `cp` 手工拷贝常留下 `staff` 属组，表现为「登录后没生效」
-- ALCPlugFix 是普通用户态程序，**不需要** kext 审批、**不需要**关闭 SIP
-- `alc-verb` 只是验证工具，ALCPlugFix 运行时不依赖它
+| 位置 | 项 | 值 |
+| --- | --- | --- |
+| Kernel → Quirks | DisableRtcChecksum | true |
+| Kernel → Quirks | AppleXcpmCfgLock | true |
+| Kernel → Quirks | DisableIoMapper | true |
+| Kernel → Quirks | XhciPortLimit | false |
+| Kernel → Quirks | ProvideCurrentCpuInfo | false |
 
-## 当前配置要点
+`XhciPortLimit` 关闭是因为端口已由 `USBPorts_E7440` 直接映射，无需放开 15 端口限制。
 
-- **boot-args**：见上（含 `alcverbs=1`）
-- **Booter Quirks**：`EnableWriteUnprotector=true` + `RebuildAppleMemoryMap=false`
-- **HibernateMode**：`NVRAM`
-- **ACPI（12 个启用）**：XHC-PS3 / EC-LAPTOP / XOSI / HPET_RTC_TIMR-fix / LPC / PLUG / PNLF / PNOT / SMBUS / ALS0 / ALCfix / ACPIDBG
-  - 注意：SSDT-GPRW 已启用（`898e978`），用于 RTC 休眠/唤醒修复
-- **Kexts（22 项启用）**：Lilu、VirtualSMC（+SMCBattery/SMCProcessor/SMCSuperIO）、WhateverGreen、AppleALC、AirportItlwm_BS、IntelBluetooth 三件套、VoodooPS2 R6（+Keyboard/Trackpad）、IntelMausi、BrightnessKeys、CpuTscSync、USBPorts_E7440、RTCMemoryFixup、HibernationFixup、SystemProfilerMemoryFixup、CodecCommander
+## 自定义 AppleALC 说明
 
-## 开发规范
+**问题**：ALC292 内置麦克风路径（pin `0x12`，NodeID 18）的输入放大器默认 `Boost = 3`，录音底噪与爆音明显，正常说话即接近削波。
 
-- 每次改动前开新分支，完成后提交
-- 提交信息用中文，格式：`类型: 简述`（`fix` / `feat` / `docs` / `test`）
-- 每次改动记录到 [开发进度](docs/开发进度.md)
-- 涉及 SMBIOS 序列号等标识，本仓库仅本地使用，勿公开分享
-- 远端已配置：`git@github.com:black-dragon74/E7440-OpenCore`，改动后执行 `git push origin master`
+**改动**：在 `Resources/ALC292/Platforms12.xml` 中，PathMapID 1 的第一组路径、NodeID 18 的 `Boost` 由 `3` 改为 `1`，重新编译。
 
-## 已知问题
+**结果**：节点 `0x12` 增益读回 `0x01`，底噪与爆音消失，录音电平正常。
 
-1. **Recovery 灰白背景**：系统卷 SSV（`Sealed: Broken`）导致，与 EFI 无关，需重装或恢复快照
-2. **CodecCommander 无效**：Big Sur 下无法加载，其 SSDT（`SSDT-ALCfix.aml`）当前无 consumer，保留仅为历史兼容
-3. **合盖不触发睡眠**：`AppleACPILid` 事件映射问题，lid close 未转换为 macOS 睡眠事件，待修
+**注意**：仓库内 `EFI/OC/Kexts/AppleALC.kext` 是**修改后自行编译**的 1.9.9，不是上游发布的二进制。使用前请知悉这一点。修改遵循上游项目的许可证；如需自行构建，克隆上游源码后按上述单点修改，用 Xcode 编译 `AppleALC` scheme 即可。
 
-详见 [E7440-休眠问题复盘报告](docs/E7440-休眠问题复盘报告.html)。
+**回滚**：`EFI/OC/Kexts/AppleALC.kext.bak-*` 为改动前的官方 1.6.6 版本备份。
+
+## 已知限制
+
+1. **AirDrop / Handoff / 隔空播放**：当前不可用。网卡是 Intel AX200，硬件本身具备条件，但 Big Sur 下使用的 AirportItlwm 2.0.0 不提供 AWDL，无线投送无法工作。社区已有带 AWDL 的实验分支，均要求 macOS 15 及以上，本项目不采用。
+2. **RTC 坏区**：本机 RTC 存在固定不可写区域（`0x40-0x45`、`0x80-0xAB`），已通过 NVRAM 黑名单与 boot-args 双重规避。请勿删除 `oc:rtc-blacklist`、`rtcfx_exclude`、`DisableRtcChecksum` 中任何一项，否则睡眠唤醒会失败。
+3. **Recovery 画面异常**：系统卷完整性受损时进入 Recovery 会出现灰白或花屏，属系统卷问题，需重装或恢复快照。
+4. **引导器版本**：`OpenCore.efi` 随仓库更新，运行时未暴露版本号字符串。需要核对版本时，请以 EFI 内文件的构建信息为准，不要依赖本文档中的历史记录。
+
+## 文档
+
+- [开发计划](docs/开发计划.md)
+- [开发进度](docs/开发进度.md)
+- [RTC 休眠修复记录](docs/RTC休眠修复-rtc-blacklist.md)
+
+## 免责声明
+
+本项目为个人学习与自用记录，不对任何结果提供担保。刷写 EFI 存在无法启动的风险，操作前请备份原厂固件与原有 EFI。仓库不包含任何 Apple 版权文件，macOS 相关组件请通过合法渠道获取。
