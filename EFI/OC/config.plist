@@ -160,11 +160,19 @@
 			</dict>
 			<dict>
 				<key>Comment</key>
-				<string>ACPI RTC debug markers</string>
+				<string>Disabled: debug markers; replaced by SSDT-PTSWAK-E7440.aml</string>
+				<key>Enabled</key>
+				<false/>
+				<key>Path</key>
+				<string>SSDT-ACPIDBG.aml</string>
+			</dict>
+			<dict>
+				<key>Comment</key>
+				<string>Minimal _PTS/_WAK -&gt; ZPTS/ZWAK wrapper (E7440)</string>
 				<key>Enabled</key>
 				<true/>
 				<key>Path</key>
-				<string>SSDT-ACPIDBG.aml</string>
+				<string>SSDT-PTSWAK-E7440.aml</string>
 			</dict>
 		</array>
 		<key>Delete</key>

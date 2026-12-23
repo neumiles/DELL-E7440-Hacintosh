@@ -124,7 +124,7 @@ swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcver
 | `alcverbs=1` | AppleALC 加载后立即应用 verb，自定义输入增益依赖此项 |
 | `igfxfcmsfbs=0` | framebuffer 相关修正 |
 
-### ACPI（20 个文件，核心清单）
+### ACPI（21 个文件，核心清单）
 
 | 文件 | 用途 |
 | --- | --- |
@@ -140,7 +140,8 @@ swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcver
 | SSDT-ALS0 | 环境光传感器占位，避免亮度服务异常 |
 | SSDT-GPRW | 唤醒事件重命名（GPRW → XPRW），修复即时唤醒 |
 | SSDT-ALCfix | 音频 codec 相关补丁（实机版本节点增益为 `0x01`） |
-| SSDT-ACPIDBG | **关键：`_PTS/_WAK/_TTS` 的唯一提供者**（config 将 DSDT 的 `_PTS→ZPTS`、`_WAK→ZWAK` 改名，本表转调 `\ZPTS/\ZWAK`）。**必须保持启用**，禁用会导致每次睡眠必定复位报 `0x1F` |
+| SSDT-ACPIDBG | **已停用**（2026-12-23 技术债拆分）：原表把 `DBGX`/`DBOR`/`DBG` 调试设施与 `_PTS/_WAK → \ZPTS/\ZWAK` 转发混在一起；功能部分已拆到 `SSDT-PTSWAK-E7440.aml` |
+| SSDT-PTSWAK-E7440 | **关键：`_PTS/_WAK` 的唯一提供者**（80 B）：仅保留 `Method(_PTS,1,NotSerialized){ZPTS(Arg0)}` 与 `Method(_WAK,1,Serialized){Return(ZWAK(Arg0))}`，对应 config 的 `_PTS→ZPTS`、`_WAK→ZWAK` 改名；源码见 `docs/SSDT-PTSWAK-E7440.dsl`。**必须保持启用**，单独禁用会导致每次睡眠必定复位报 `0x1F` |
 
 ### Kexts（21 个独立 + 4 个 PlugIns）
 
