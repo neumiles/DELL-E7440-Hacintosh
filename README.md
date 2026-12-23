@@ -38,8 +38,9 @@ Dell Latitude E7440 上运行 macOS Big Sur 的 OpenCore 配置仓库，包含 E
 | 有线网络 | ✅ | IntelMausi |
 | 键盘 / 触控板 | ✅ | VoodooPS2Controller 2.3.7 |
 | 电池 | ✅ | SMCBatteryManager |
-| S3 睡眠 / 唤醒 | ✅ | RTC 坏区已固化黑名单 |
+| S3 睡眠 / 唤醒 | ✅ | RTC 坏区已固化黑名单；2026-12-23 修复 `Sleep Wake Failure 0x1F` 后，多次手动与空闲自动睡眠均正常唤醒 |
 | 合盖睡眠 | ✅ | 2026-11 实测合盖进入睡眠并唤醒成功 |
+| USB 端口图 | ✅ | USBToolBox + UTBMap（实测 6 条外口路径），内部 Hub/蓝牙内建 |
 | AirDrop / Handoff | ❌ | 网卡不支持，见「已知限制」 |
 | Recovery | ⚠️ | 系统卷完整性异常时画面异常，与 EFI 无关 |
 
@@ -123,25 +124,25 @@ swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcver
 | `alcverbs=1` | AppleALC 加载后立即应用 verb，自定义输入增益依赖此项 |
 | `igfxfcmsfbs=0` | framebuffer 相关修正 |
 
-### ACPI（13 个）
+### ACPI（20 个文件，核心清单）
 
 | 文件 | 用途 |
 | --- | --- |
-| SSDT-XHC-PS3 | XHCI 电源管理（PS3 睡眠态） |
+| SSDT-XHC-PS3 | XHCI 电源管理（PS3）；**当前在 `ACPI → Add` 中禁用**，因与 OEM `_PS3` 冲突报 `AE_ALREADY_EXISTS` |
 | SSDT-EC-LAPTOP | 嵌入式控制器，保证笔记本 EC 正常枚举 |
 | SSDT-XOSI | OS 判断重命名，让 DSDT 走 Windows 分支 |
 | SSDT-HPET_RTC_TIMR-fix | HPET / RTC / TIMR 资源冲突修复 |
 | SSDT-LPC | LPC 设备补全 |
-| SSDT-PLUG | CPU 电源管理（XCPM） |
-| SSDT-PNLF | 背光控制 |
+| SSDT-PLUG | CPU 电源管理（XCPM）；作用域已修正为 `\_PR.CPU0`（原 `\_SB.PR00` 导致 `AE_AML_OPERAND_TYPE`、XCPM 未启用） |
+| SSDT-PNLF | 背光控制；引用已随 `GFX0 → IGPU` 改名修正（原 `GFX0` 报 `AE_NOT_FOUND`） |
 | SSDT-PNOT | 亮度变更通知 |
 | SSDT-SMBUS | SMBus 设备，供温度与内存信息读取 |
 | SSDT-ALS0 | 环境光传感器占位，避免亮度服务异常 |
 | SSDT-GPRW | 唤醒事件重命名（GPRW → XPRW），修复即时唤醒 |
-| SSDT-ALCfix | 音频 codec 相关补丁 |
-| SSDT-ACPIDBG | RTC 调试辅助 |
+| SSDT-ALCfix | 音频 codec 相关补丁（实机版本节点增益为 `0x01`） |
+| SSDT-ACPIDBG | **关键：`_PTS/_WAK/_TTS` 的唯一提供者**（config 将 DSDT 的 `_PTS→ZPTS`、`_WAK→ZWAK` 改名，本表转调 `\ZPTS/\ZWAK`）。**必须保持启用**，禁用会导致每次睡眠必定复位报 `0x1F` |
 
-### Kexts（19 个独立 + 4 个 PlugIns）
+### Kexts（21 个独立 + 4 个 PlugIns）
 
 | Kext | 版本 | 用途 |
 | --- | --- | --- |
@@ -163,10 +164,13 @@ swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcver
 | CodecCommander | 2.7.1 | codec 电源状态维护 |
 | RTCMemoryFixup | 1.0.7 | RTC 坏区规避 |
 | HibernationFixup | 1.5.4 | 休眠兼容 |
-| USBPorts_E7440 | 1.0 | USB 端口映射 |
+| USBToolBox | 1.2.0 | USB 端口映射运行时（配合 `UTBMap.kext`） |
+| UTBMap | 1.0 | E7440 XHC 端口图（`HS01/HS02/HS06/HS09`、`SSP1~3`，2026-12-23 插拔实测） |
+| USBInjectAll | 0.7.5（裁剪） | 仅保留 `EH01/HUB1` 内部 Hub 定义，避免与 UTBMap 在同一 XHC 控制器叠加 |
+| USBPorts_E7440 | 1.0 | **已停用**：`model=MacBookPro11,4` 与当前 `MacBookAir6,2` 不匹配，端口名为旧 `HS04/SS01..03`，从未生效 |
 | SystemProfilerMemoryFixup | 1.0.0 | 内存信息显示修正 |
 
-`EFI/OC/Kexts/` 下另存有若干未启用的历史副本（不同 macOS 版本的 AirportItlwm、USBInjectAll、VerbStub、VoodooPS2 的 R6 与 ALPS 变体等），以及一处官方 AppleALC 1.6.6 回滚备份，均未列入 `config.plist` 的 `Kernel → Add`。
+`EFI/OC/Kexts/` 下另存有若干未启用的历史副本（不同 macOS 版本的 AirportItlwm、USBPorts_E7440、VerbStub、VoodooPS2 的 R6 与 ALPS 变体等），以及一处官方 AppleALC 1.6.6 回滚备份，均未列入 `config.plist` 的 `Kernel → Add`。
 
 ### Quirks
 
@@ -178,7 +182,7 @@ swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcver
 | Kernel → Quirks | XhciPortLimit | false |
 | Kernel → Quirks | ProvideCurrentCpuInfo | false |
 
-`XhciPortLimit` 关闭是因为端口已由 `USBPorts_E7440` 直接映射，无需放开 15 端口限制。
+`XhciPortLimit` 关闭是因为端口已由 `USBToolBox + UTBMap` 直接映射，无需放开 15 端口限制。
 
 ## 自定义 AppleALC 说明
 
@@ -204,6 +208,7 @@ swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcver
 - [开发计划](docs/开发计划.md)
 - [开发进度](docs/开发进度.md)
 - [RTC 休眠修复记录](docs/RTC休眠修复-rtc-blacklist.md)
+- [2026-12-23 睡眠 0x1F 与 USB 端口图调优计划/验收](docs/TUNING-PLAN-2026-12-23.md)
 
 ## 免责声明
 

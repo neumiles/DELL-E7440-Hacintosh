@@ -1,0 +1,4 @@
+[OK] plutil -lint 通过（语法/格式合法）
+[OK] 顶层为 plist 字典
+[OK] ocvalidate 通过（0 报错）
+CONFIG_VALIDATION=PASS
