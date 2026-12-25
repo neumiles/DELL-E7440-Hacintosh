@@ -200,7 +200,7 @@ swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcver
 ## 已知限制
 
 1. **AirDrop / Handoff / 隔空播放**：当前不可用。网卡是 Intel AX200，硬件本身具备条件，但 Big Sur 下使用的 AirportItlwm 2.0.0 不提供 AWDL，无线投送无法工作。社区已有带 AWDL 的实验分支，均要求 macOS 15 及以上，本项目不采用。
-2. **RTC 坏区**：本机 RTC 存在固定不可写区域（`0x40-0x45`、`0x80-0xAB`），已通过 NVRAM 黑名单与 boot-args 双重规避。请勿删除 `oc:rtc-blacklist`、`rtcfx_exclude`、`DisableRtcChecksum` 中任何一项，否则睡眠唤醒会失败。
+2. **RTC 坏区与休眠信息区**：本机 RTC 的 `0x40-0x45` 为需排除的坏区；`0x80-0xAB` 是 macOS 保存休眠信息的 `IOHibernateRTCVariables` 区，**不得排除**（Acidanthera `RTCMemoryFixup` README：排除该区后 `hibernation won't work`）。2026-12-25 已将 `boot-args` 的 `rtcfx_exclude` 由 `40-45,80-AB` 收窄为 `40-45`，保留 `oc:rtc-blacklist=40-45,80-AB` 与 `DisableRtcChecksum=true` 不动（固件级黑名单未配 `AppleRtcRam` 协议覆盖，实际生效的只有内核级 `rtcfx_exclude`）。请勿把 `80-AB` 加回排除区，也不要删除 `rtcfx_exclude=40-45` 与 `DisableRtcChecksum`。
 3. **Recovery 画面异常**：系统卷完整性受损时进入 Recovery 会出现灰白或花屏，属系统卷问题，需重装或恢复快照。
 4. **引导器版本**：当前 EFI 使用 OpenCore 1.0.8 官方发行包，核心组件与官方二进制逐字节一致。升级时请整包替换 `OpenCore.efi` 与 `Drivers/` 下的相关组件，不要只替换其中一部分，否则会出现 config 键不被识别的情况。
 
@@ -210,6 +210,8 @@ swd_panic=1 keepsyms=1 alcdelay=1000 alctcsel=2 rtcfx_exclude=40-45,80-AB alcver
 - [开发进度](docs/开发进度.md)
 - [RTC 休眠修复记录](docs/RTC休眠修复-rtc-blacklist.md)
 - [2026-12-23 睡眠 0x1F 与 USB 端口图调优计划/验收](docs/TUNING-PLAN-2026-12-23.md)
+- [2026-12-25 RTC 休眠信息区修复与 pmset 恢复默认](docs/TUNING-PLAN-2026-12-25.md)
+- [2026-12-25 config 校验记录](docs/validation-2026-12-25-rtcfx.txt)
 
 ## 免责声明
 
